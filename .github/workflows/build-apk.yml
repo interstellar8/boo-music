@@ -31,12 +31,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev aidl
 
-      - name: Prepare Clean Android SDK 35 & Build-Tools 35.0.0
+      - name: Configure Clean Android SDK 35 & Fix sdkmanager Path
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          echo "Using pre-installed SDK: $SDK_DIR"
           yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-          ls -la "$SDK_DIR/build-tools"
+          sudo mkdir -p "$SDK_DIR/tools/bin"
+          sudo tee "$SDK_DIR/tools/bin/sdkmanager" > /dev/null << 'WRAP'
+          #!/usr/bin/env bash
+          REAL_SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          ARGS=()
+          for arg in "$@"; do
+            if [[ "$arg" == build-tools\;*rc* ]]; then
+              ARGS+=("build-tools;35.0.0")
+            else
+              ARGS+=("$arg")
+            fi
+          done
+          if [[ " $* " == *" --list "* ]]; then
+            "$REAL_SDK" "${ARGS[@]}" | grep -v -E "build-tools;.*rc"
+          else
+            "$REAL_SDK" "${ARGS[@]}"
+          fi
+          WRAP
+          sudo chmod +x "$SDK_DIR/tools/bin/sdkmanager"
 
       - name: Cache Buildozer Build
         uses: actions/cache@v4
@@ -44,24 +61,19 @@ jobs:
           path: |
             ~/.buildozer
             .buildozer
-          key: ${{ runner.os }}-buildozer-boo-v4
+          key: ${{ runner.os }}-buildozer-boo-v5
 
       - name: Install Buildozer & Cython
         run: |
           pip install --upgrade pip setuptools wheel
           pip install cython==0.29.36 buildozer
 
-      - name: Compile Android APK (arm64-v8a + armeabi-v7a)
+      - name: Compile Android APK
         run: |
           SPEC_FILE=$(find . -maxdepth 3 -name "buildozer.spec" | head -n 1)
-          if [ -z "$SPEC_FILE" ]; then
-            echo "ERROR: buildozer.spec not found!"
-            exit 1
-          fi
           SPEC_DIR=$(dirname "$SPEC_FILE")
           cd "$SPEC_DIR"
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          # Point Buildozer directly to clean SDK 35 and skip buggy rc1 auto-update
           sed -i '/android.sdk_path/d;/android.skip_update/d;/android.build_tools/d' buildozer.spec
           sed -i "/android.api/a android.sdk_path = $SDK_DIR\nandroid.skip_update = True" buildozer.spec
           buildozer -v android debug
