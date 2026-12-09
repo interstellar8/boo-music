@@ -20,17 +20,16 @@ jobs:
               [ -f "$z" ] && unzip -o "$z"
             done
           fi
-          ls -la
 
       - name: Set up Python 3.10
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
-      - name: Install Buildozer System Dependencies
+      - name: Install Buildozer System Dependencies & AIDL
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev aidl
 
       - name: Cache Buildozer Global & Local Build
         uses: actions/cache@v4
@@ -38,24 +37,28 @@ jobs:
           path: |
             ~/.buildozer
             .buildozer
-          key: ${{ runner.os }}-buildozer-boo-v2
+          key: ${{ runner.os }}-buildozer-boo-v3
 
-      - name: Install Buildozer & Cython
+      - name: Install Latest Buildozer & Cython
         run: |
-          pip install --upgrade pip
-          pip install buildozer cython==0.29.36
+          pip install --upgrade pip setuptools wheel
+          pip install cython==0.29.36
+          pip install git+https://github.com/kivy/buildozer.git
 
       - name: Compile Android APK (arm64-v8a + armeabi-v7a)
         run: |
           SPEC_FILE=$(find . -maxdepth 3 -name "buildozer.spec" | head -n 1)
           if [ -z "$SPEC_FILE" ]; then
-            echo "ERROR: فایل buildozer.spec اصلاً در مخزن آپلود نشده است!"
+            echo "ERROR: buildozer.spec not found!"
             exit 1
           fi
           SPEC_DIR=$(dirname "$SPEC_FILE")
-          echo "Building inside: $SPEC_DIR"
           cd "$SPEC_DIR"
-          yes | buildozer -v android debug
+          # Force stable build-tools 35.0.0 so Buildozer does not pick broken 38.0.0rc1
+          if ! grep -q "android.build_tools" buildozer.spec; then
+            sed -i '/android.api/a android.build_tools = 35.0.0' buildozer.spec
+          fi
+          buildozer -v android debug
 
       - name: Upload Boo Music Player APK Artifact
         uses: actions/upload-artifact@v4
