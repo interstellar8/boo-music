@@ -1,0 +1,48 @@
+name: Build Boo Music Player APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout Boo Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Buildozer System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
+
+      - name: Cache Buildozer Global & Local Build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: ${{ runner.os }}-buildozer-${{ hashFiles('buildozer.spec') }}
+
+      - name: Install Buildozer & Cython
+        run: |
+          pip install --upgrade pip
+          pip install buildozer cython==0.29.36
+
+      - name: Compile Android APK (arm64-v8a + armeabi-v7a)
+        run: |
+          yes | buildozer -v android debug
+
+      - name: Upload Boo Music Player APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Boo-Music-Player-APK
+          path: bin/*.apk
+          retention-days: 30
