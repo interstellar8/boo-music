@@ -13,6 +13,15 @@ jobs:
       - name: Checkout Boo Repository
         uses: actions/checkout@v4
 
+      - name: Auto-Unzip if ZIP was uploaded
+        run: |
+          if [ ! -f "buildozer.spec" ]; then
+            for z in *.zip; do
+              [ -f "$z" ] && unzip -o "$z"
+            done
+          fi
+          ls -la
+
       - name: Set up Python 3.10
         uses: actions/setup-python@v5
         with:
@@ -29,7 +38,7 @@ jobs:
           path: |
             ~/.buildozer
             .buildozer
-          key: ${{ runner.os }}-buildozer-${{ hashFiles('buildozer.spec') }}
+          key: ${{ runner.os }}-buildozer-boo-v2
 
       - name: Install Buildozer & Cython
         run: |
@@ -38,11 +47,19 @@ jobs:
 
       - name: Compile Android APK (arm64-v8a + armeabi-v7a)
         run: |
+          SPEC_FILE=$(find . -maxdepth 3 -name "buildozer.spec" | head -n 1)
+          if [ -z "$SPEC_FILE" ]; then
+            echo "ERROR: فایل buildozer.spec اصلاً در مخزن آپلود نشده است!"
+            exit 1
+          fi
+          SPEC_DIR=$(dirname "$SPEC_FILE")
+          echo "Building inside: $SPEC_DIR"
+          cd "$SPEC_DIR"
           yes | buildozer -v android debug
 
       - name: Upload Boo Music Player APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Boo-Music-Player-APK
-          path: bin/*.apk
+          path: "**/bin/*.apk"
           retention-days: 30
